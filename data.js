@@ -21,4 +21,5 @@ const baseTasks=[
 ['Запечь жульен','julienne',5,'19:10',15,'Высокий','Освободить духовку после багета.'],
 ['Приготовить салат','salad',5,'19:10',20,'Высокий','Нарезать авокадо и заправить в конце.']
 ].map((a,i)=>({id:'t'+i,title:a[0],dish:a[1],period:a[2],time:a[3],duration:a[4],priority:a[5],note:a[6],done:false}));
-const initial=()=>({version:1,guests:4,budget:100,serving:'19:30',theme:'dark',snow:true,dishes:baseDishes.map(d=>({...d,enabled:true,servings:null,status:'planned',checks:{},stepChecks:{}})),categories:['Закуска','Салат','Горячее','Десерт'],shopping:{},extras:[],tasks:baseTasks,timers:[],table:['Тарелки','Бокалы','Столовые приборы','Салфетки','Скатерть','Свечи','Еловые украшения'].map((name,i)=>({id:'c'+i,name,done:false})),drinks:[],notes:'',});
+const initial=()=>({version:1,guests:4,budget:100,serving:'19:30',theme:'dark',snow:true,dishes:baseDishes.map(d=>({...d,enabled:true,servings:null,status:'planned',checks:{},stepChecks:{}})),categories:['Закуска','Салат','Горячее','Десерт'],shopping:{},pantry:{},tech:{oven:1,hob:2,cook:1,mixer:1},extras:[],tasks:baseTasks.map(t=>({...t})),timers:[],table:['Тарелки','Бокалы','Столовые приборы','Салфетки','Скатерть','Свечи','Еловые украшения'].map((name,i)=>({id:'c'+i,name,done:false})),drinks:[],notes:'',});
+
