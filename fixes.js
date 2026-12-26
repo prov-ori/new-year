@@ -1,0 +1,55 @@
+// Покупки: оплаченные, но ещё не внесённые продукты учитываются отдельно от запасов.
+const roundQty=n=>Math.max(0,Math.round((Number(n)||0)*100)/100);
+function upgradedShopItems(){return demandItems().map(i=>{
+ const v=s.shopping[i.key]||{},required=roundQty(v.override??i.q),stock=stockFor(i.key),boughtQty=roundQty(v.boughtQty??(v.done?required-stock:0)),receivedQty=Math.min(boughtQty,roundQty(v.receivedQty)),pendingQty=roundQty(boughtQty-receivedQty),outstanding=roundQty(required-stock-pendingQty);
+ return {...i,...v,required,autoRequired:i.q,stock,boughtQty,receivedQty,pendingQty,outstanding,q:boughtQty+outstanding,home:stock>=required&&boughtQty===0,done:outstanding===0,actual:v.actual===''||v.actual===undefined||v.actual===null?null:Number(v.actual)};
+}).filter(i=>!i.deleted)}
+function markPurchased(k,yes){const i=shopItems().find(x=>x.key===k);if(!i)return;const v=s.shopping[k]||{};s.shopping[k]={...v,home:false,done:yes,receivedQty:i.receivedQty,boughtQty:yes?i.boughtQty+i.outstanding:i.receivedQty};if(!yes&&i.receivedQty)toast('Внесённый в холодильник остаток не изменён.')}
+function stockReceive(k,reconcile=false){
+ const i=shopItems().find(x=>x.key===k);if(!i||!i.pendingQty)return;
+ const old=s.pantry[k];if(reconcile&&!old){toast('Сначала укажите остаток дома');return}
+ if(!reconcile&&old?.expiry&&stockFor(k)===0&&old.q>0){toast('Сначала обновите просроченный остаток');fridgeEdit(k);return}
+ const q=reconcile?Math.min(i.pendingQty,stockFor(k)):i.pendingQty;
+ if(!q)return;
+ if(!reconcile)s.pantry[k]={name:i.name,u:i.u,cat:i.cat,q:roundQty(stockFor(k)+q),expiry:'',note:old?.note||''};
+ s.shopping[k]={...s.shopping[k],receivedQty:roundQty(i.receivedQty+q)};
+ persist();render();toast(reconcile?'Покупка сверена с остатком':'Покупка внесена в холодильник');
+}
+function forecast(i){return (i.actual===null?i.boughtQty*(Number(i.price)||0):i.actual)+i.outstanding*(Number(i.price)||0)}
+function currentPeriod(date=new Date()){if(date.getMonth()===11&&date.getDate()===30)return '30';if(date.getMonth()===11&&date.getDate()===31)return '31';if(date.getFullYear()>=2027)return 'all';return 'prep'}
+todayFilter=currentPeriod();
+function todayTasks(){return s.tasks.filter(t=>(!t.dish||find(t.dish)?.enabled)&&(todayFilter==='all'||todayFilter==='prep'&&t.period===0||todayFilter==='30'&&t.period===1||todayFilter==='31'&&t.period>=2)).sort((a,b)=>absolute(a)-absolute(b))}
+const TASK_STEPS={t2:[0,1],t3:[0,2],t4:[2,3],t5:[0,2],t7:[0,2],t8:[3,4],t9:[3,3],t10:[0,3]};
+let kitchenScope=null;
+function taskCook(id){const t=s.tasks.find(t=>t.id===id),d=t&&find(t.dish);if(!d||!d.steps.length)return;const original=baseDishes.find(x=>x.id===d.id);const r=TASK_STEPS[id]&&original?.steps.length===d.steps.length?TASK_STEPS[id]:[0,d.steps.length-1];kitchenScope={id,start:r[0],end:Math.min(r[1],d.steps.length-1)};const next=d.steps.findIndex((_,j)=>j>=kitchenScope.start&&j<=kitchenScope.end&&!d.stepChecks[j]);kitchen(d,next<0?kitchenScope.start:next,true)}
+function activeTimer(name){return s.timers.find(t=>String(t.name).trim().toLowerCase()===String(name).trim().toLowerCase()&&remaining(t)>0)}
+function startUniqueTimer(name,duration){const old=activeTimer(name);if(old){if(!old.end)old.end=Date.now()+remaining(old)*1000;persist();toast('Этот таймер уже запущен: '+name);return old}const t={id:uid(),name,duration,left:duration,end:Date.now()+duration*1000};s.timers.push(t);persist();toast('Таймер запущен: '+name);return t}
+function servingFor(id){const d=find(id),offset=d?.cat==='Горячее'?30:d?.cat==='Десерт'?90:0;return s.servingTimes?.[id]||clock(Math.min(1439,minute(s.serving)+offset))}
+function servingSettings(){show('Время подачи блюд','<div class="fields">'+field('time','Начало застолья',s.serving,'time','required')+planned().map(d=>field('serve_'+d.id,d.name,servingFor(d.id),'time','required')).join('')+'</div><p class="muted">Укажите время 31 декабря. После сохранения пересчитайте умный план; закреплённые задачи останутся на месте.</p>',f=>{s.serving=f.get('time');s.servingTimes={...s.servingTimes};for(const d of planned())s.servingTimes[d.id]=f.get('serve_'+d.id);return true})}
+// Интервалы активной работы, а не блокировка повара на всё время ожидания.
+const PHASES={t2:{cook:[[0,15],[40,45]]},t3:{cook:[[0,8],[33,65]],oven:[[8,35]],hob:[[0,8],[35,60]]},t4:{cook:[[0,25]],mixer:[[5,15]]},t5:{cook:[[0,30]],hob:[[5,25]]},t8:{cook:[[0,3],[8,15]],oven:[[0,8]]},t9:{cook:[[0,3],[12,15]],oven:[[0,15]]},t10:{cook:[[0,20]],hob:[[0,8]]}};
+const BASE_DURATION={t2:45,t3:65,t4:25,t5:30,t6:30,t7:15,t8:15,t9:15,t10:20};
+function taskWindows(t){const base=BASE_DURATION[t.id],duration=Number(t.duration)||1,start=absolute(t);return (t.resources||[]).flatMap(r=>{const spans=!t.manual&&PHASES[t.id]?.[r]||[[0,base||duration]];return spans.map(([a,b])=>({r,start:start+Math.floor(a*duration/(base||duration)),end:start+Math.ceil(b*duration/(base||duration)),title:t.title,id:t.id,period:t.period}))})}
+function windowConflicts(windows){let issues=[];for(const [r,cap] of Object.entries(s.tech)){const list=windows.filter(w=>w.r===r),points=[...new Set(list.flatMap(w=>[w.start,w.end]))].sort((a,b)=>a-b);for(const p of points){const overlap=list.filter(w=>w.start<=p&&w.end>p);if(overlap.length>cap){issues.push(RES[r]+' · '+taskDate(overlap[0].period)+' '+clock(p)+' — '+overlap.map(w=>w.title).join(', '));break}}}return issues}
+function conflicts(tasks){const active=tasks.filter(t=>t.period>=1&&!t.done&&(!t.dish||find(t.dish)?.enabled));let issues=windowConflicts(active.flatMap(taskWindows));for(const [before,after,gap] of [['t5','t9',0],['t3','t8',0],['t2','t4',0]]){const a=active.find(t=>t.id===before),b=active.find(t=>t.id===after);if(a&&b&&absolute(a)+Number(a.duration)+gap>absolute(b))issues.push(a.title+' должен завершиться до задачи «'+b.title+'».')}for(const t of active){if(['t7','t8','t9','t10','t4'].includes(t.id)){let limit=1440+minute(servingFor(t.dish))-(t.id==='t4'?120:0);if(absolute(t)+Number(t.duration)>limit)issues.push(t.title+' — не успевает к подаче'+(t.id==='t4'?' с охлаждением':'')+'.')}}return issues}
+function smartSchedule(){const keep=s.tasks.filter(t=>!/^t[2-9]$|^t10$/.test(t.id)||t.done||t.manual),bookings=keep.filter(t=>t.period>=1&&!t.done&&(!t.dish||find(t.dish)?.enabled)).flatMap(taskWindows),result=[],issues=[];
+ const serve=id=>1440+minute(servingFor(id)),startParty=1440+minute(s.serving);
+ const templates=[
+ ['t8','roast','Поджарить багет и собрать брускетты',15,serve('roast'),serve('roast')-45],
+ ['t10','salad','Приготовить салат',20,serve('salad'),serve('salad')-60],
+ ['t9','julienne','Запечь жульен',15,serve('julienne'),serve('julienne')-45],
+ ['t7','caprese','Собрать мини-капрезе',15,serve('caprese')-15,serve('caprese')-120],
+ ['t6','','Сервировать стол',30,startParty-30,1440],
+ ['t5','julienne','Подготовить начинку для жульена',30,serve('julienne')-45,1440],
+ ['t4','banoffee','Собрать десерт и убрать в холодильник',25,serve('banoffee')-120,1440],
+ ['t3','roast','Приготовить ростбиф и лук',65,1260,600],
+ ['t2','banoffee','Приготовить основу и карамель',45,1260,600]];
+ for(let [id,dish,title,base,limit,min] of templates){if((dish&&!find(dish)?.enabled)||keep.some(t=>t.id===id))continue;if(id==='t5'){const bake=[...keep,...result].find(t=>t.id==='t9'&&!t.done);if(bake)limit=Math.min(limit,absolute(bake))}let duration=Math.ceil(base*(1+(dish?Math.max(0,portions(find(dish))/4-1):0)*.45)/5)*5;let task=null;for(let start=Math.floor((limit-duration)/5)*5;start>=Math.max(id==='t2'||id==='t3'?0:1440,min);start-=5){const period=start<1440?1:start<2160?2:start>=startParty-60?5:start>=startParty-180?4:3;const candidate={id,dish,title,duration,time:clock(start),period,priority:['t8','t9','t10'].includes(id)?'Высокий':'Средний',note:baseTasks.find(t=>t.id===id)?.note||'',done:false,resources:resourceDefaults(id),generated:true};const windows=taskWindows(candidate);if(!windowConflicts([...bookings.filter(b=>windows.some(w=>w.r===b.r&&w.start<b.end&&w.end>b.start)),...windows]).length){task=candidate;bookings.push(...windows);break}}if(task)result.push(task);else issues.push(title+' — не помещается в доступное время или техника занята.')}
+ return {keep,result,issues:[...new Set([...issues,...conflicts([...keep,...result])])]}
+}
+function kitchenTimeline(){const tasks=s.tasks.filter(t=>t.period>=2&&!t.done&&(!t.dish||find(t.dish)?.enabled)),windows=tasks.flatMap(taskWindows);if(!windows.length)return '';const start=Math.floor(Math.min(...windows.map(w=>w.start))/60)*60,end=Math.ceil(Math.max(...windows.map(w=>w.end))/60)*60,span=Math.max(60,end-start);
+ return '<section class="panel kitchen-timeline"><h2>Загрузка кухни · 31 декабря</h2><p class="muted">Полосы показывают занятость конкретного ресурса, а не полную длительность задачи.</p><div class="timeline-scroll"><div class="timeline-grid"><div></div><div class="timeline-axis">'+Array.from({length:Math.floor(span/60)+1},(_,i)=>'<span style="left:'+(i*60/span*100)+'%">'+clock(start+i*60)+'</span>').join('')+'</div>'+Object.entries(RES).map(([r,n])=>'<strong>'+esc(n)+' · '+s.tech[r]+'</strong><div class="timeline-track">'+windows.filter(w=>w.r===r).map((w,j)=>'<button type="button" class="timeline-bar" style="left:'+((w.start-start)/span*100)+'%;width:'+((w.end-w.start)/span*100)+'%;top:'+((j%3)*15+3)+'px" data-act="editTask:'+esc(w.id)+'" title="'+esc(w.title+' · '+clock(w.start)+'–'+clock(w.end))+'" aria-label="'+esc(w.title+' '+clock(w.start))+'"></button>').join('')+'</div>').join('')+'</div></div></section>'
+}
+
+function initializePlan(){if(s.planV4)return;s.planV4=true;if(s.tasks.length===baseTasks.length&&s.tasks.every(t=>!t.done&&!t.manual&&!t.generated&&baseTasks.some(b=>b.id===t.id&&b.time===t.time&&b.duration===t.duration))){const p=smartSchedule();if(!p.issues.length)s.tasks=[...p.keep,...p.result]}persist()}
+function kitchenTimer(d,j){const name=d.name+' · шаг '+(j+1),t=activeTimer(name);return t?'<div class="panel kitchen-running"><strong>'+esc(t.name)+'</strong><span class="gold" data-timer="'+esc(t.id)+'">'+formatTimer(remaining(t))+'</span>'+btn(t.end?'Пауза':'Продолжить','kitTimerToggle:'+t.id,'ghost',t.end?'pause':'play')+'</div>':btn('Таймер '+d.steps[j][1]+' мин','stepTimer:'+d.id+':'+j,'ghost','timer')}
