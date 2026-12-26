@@ -27,8 +27,8 @@ function startUniqueTimer(name,duration){const old=activeTimer(name);if(old){if(
 function servingFor(id){const d=find(id),offset=d?.cat==='Горячее'?30:d?.cat==='Десерт'?90:0;return s.servingTimes?.[id]||clock(Math.min(1439,minute(s.serving)+offset))}
 function servingSettings(){show('Время подачи блюд','<div class="fields">'+field('time','Начало застолья',s.serving,'time','required')+planned().map(d=>field('serve_'+d.id,d.name,servingFor(d.id),'time','required')).join('')+'</div><p class="muted">Укажите время 31 декабря. После сохранения пересчитайте умный план; закреплённые задачи останутся на месте.</p>',f=>{s.serving=f.get('time');s.servingTimes={...s.servingTimes};for(const d of planned())s.servingTimes[d.id]=f.get('serve_'+d.id);return true})}
 // Интервалы активной работы, а не блокировка повара на всё время ожидания.
-const PHASES={t2:{cook:[[0,15],[40,45]]},t3:{cook:[[0,8],[33,65]],oven:[[8,35]],hob:[[0,8],[35,60]]},t4:{cook:[[0,25]],mixer:[[5,15]]},t5:{cook:[[0,30]],hob:[[5,25]]},t8:{cook:[[0,3],[8,15]],oven:[[0,8]]},t9:{cook:[[0,3],[22,25]],oven:[[0,25]]},t10:{cook:[[0,20]],hob:[[0,8]]}};
-const BASE_DURATION={t2:45,t3:65,t4:25,t5:30,t6:30,t7:15,t8:15,t9:25,t10:20};
+const PHASES={t2:{cook:[[0,15],[40,45]]},t3:{cook:[[0,8],[33,65]],oven:[[8,35]],hob:[[0,8],[35,60]]},t4:{cook:[[0,25]],mixer:[[5,15]]},t5:{cook:[[0,30]],hob:[[5,25]]},t8:{cook:[[0,3],[8,15]],oven:[[0,8]]},t9:{cook:[[0,3],[27,30]],oven:[[0,30]]},t10:{cook:[[0,20]],hob:[[0,8]]}};
+const BASE_DURATION={t2:45,t3:65,t4:25,t5:30,t6:30,t7:15,t8:15,t9:30,t10:20};
 function taskWindows(t){const base=BASE_DURATION[t.id],duration=Number(t.duration)||1,start=absolute(t);return (t.resources||[]).flatMap(r=>{const spans=!t.manual&&PHASES[t.id]?.[r]||[[0,base||duration]];return spans.map(([a,b])=>({r,start:start+Math.floor(a*duration/(base||duration)),end:start+Math.ceil(b*duration/(base||duration)),title:t.title,id:t.id,period:t.period}))})}
 function windowConflicts(windows){let issues=[];for(const [r,cap] of Object.entries(s.tech)){const list=windows.filter(w=>w.r===r),points=[...new Set(list.flatMap(w=>[w.start,w.end]))].sort((a,b)=>a-b);for(const p of points){const overlap=list.filter(w=>w.start<=p&&w.end>p);if(overlap.length>cap){issues.push(RES[r]+' · '+taskDate(overlap[0].period)+' '+clock(p)+' — '+overlap.map(w=>w.title).join(', '));break}}}return issues}
 function conflicts(tasks){const active=tasks.filter(t=>t.period>=1&&!t.done&&(!t.dish||find(t.dish)?.enabled));let issues=windowConflicts(active.flatMap(taskWindows));for(const [before,after,gap] of [['t5','t9',0],['t3','t8',0],['t2','t4',0]]){const a=active.find(t=>t.id===before),b=active.find(t=>t.id===after);if(a&&b&&absolute(a)+Number(a.duration)+gap>absolute(b))issues.push(a.title+' должен завершиться до задачи «'+b.title+'».')}for(const t of active){if(['t7','t8','t9','t10','t4'].includes(t.id)){let limit=1440+minute(servingFor(t.dish))-(t.id==='t4'?120:0);if(absolute(t)+Number(t.duration)>limit)issues.push(t.title+' — не успевает к подаче'+(t.id==='t4'?' с охлаждением':'')+'.')}}return issues}
@@ -37,14 +37,14 @@ function smartSchedule(){const keep=s.tasks.filter(t=>!/^t[2-9]$|^t10$/.test(t.i
  const templates=[
  ['t8','roast','Поджарить багет и собрать брускетты',15,serve('roast'),serve('roast')-45],
  ['t10','salad','Приготовить салат',20,serve('salad'),serve('salad')-60],
- ['t9','julienne','Запечь жульен в большой форме',25,serve('julienne'),serve('julienne')-45],
+ ['t9','julienne','Запечь жульен в большой форме',30,serve('julienne'),serve('julienne')-45],
  ['t7','caprese','Собрать мини-капрезе',15,serve('caprese')-15,serve('caprese')-120],
  ['t6','','Сервировать стол',30,startParty-30,1440],
  ['t5','julienne','Подготовить начинку для жульена',30,serve('julienne')-45,1440],
  ['t4','banoffee','Собрать десерт и убрать в холодильник',25,serve('banoffee')-120,1440],
  ['t3','roast','Приготовить ростбиф и лук',65,1260,600],
  ['t2','banoffee','Приготовить основу и нанести варёную сгущёнку',45,1260,600]];
- for(let [id,dish,title,base,limit,min] of templates){if((dish&&!find(dish)?.enabled)||keep.some(t=>t.id===id))continue;if(id==='t5'){const bake=[...keep,...result].find(t=>t.id==='t9'&&!t.done);if(bake)limit=Math.min(limit,absolute(bake))}let duration=Math.ceil(base*(1+(dish?Math.max(0,portions(find(dish))/4-1):0)*.45)/5)*5;let task=null;for(let start=Math.floor((limit-duration)/5)*5;start>=Math.max(id==='t2'||id==='t3'?0:1440,min);start-=5){const period=start<1440?1:start<2160?2:start>=startParty-60?5:start>=startParty-180?4:3;const candidate={id,dish,title,duration,time:clock(start),period,priority:['t8','t9','t10'].includes(id)?'Высокий':'Средний',note:baseTasks.find(t=>t.id===id)?.note||'',done:false,resources:resourceDefaults(id),generated:true};const windows=taskWindows(candidate);if(!windowConflicts([...bookings.filter(b=>windows.some(w=>w.r===b.r&&w.start<b.end&&w.end>b.start)),...windows]).length){task=candidate;bookings.push(...windows);break}}if(task)result.push(task);else issues.push(title+' — не помещается в доступное время или техника занята.')}
+ for(let [id,dish,title,base,limit,min] of templates){if((dish&&!find(dish)?.enabled)||keep.some(t=>t.id===id))continue;if(id==='t5'){const bake=[...keep,...result].find(t=>t.id==='t9'&&!t.done);if(bake)limit=Math.min(limit,absolute(bake))}let duration=id==='t9'?Math.ceil((25+Math.max(0,portions(find(dish))-4)*1.25)/5)*5:Math.ceil(base*(1+(dish?Math.max(0,portions(find(dish))/4-1):0)*.45)/5)*5;let task=null;for(let start=Math.floor((limit-duration)/5)*5;start>=Math.max(id==='t2'||id==='t3'?0:1440,min);start-=5){const period=start<1440?1:start<2160?2:start>=startParty-60?5:start>=startParty-180?4:3;const candidate={id,dish,title,duration,time:clock(start),period,priority:['t8','t9','t10'].includes(id)?'Высокий':'Средний',note:baseTasks.find(t=>t.id===id)?.note||'',done:false,resources:resourceDefaults(id),generated:true};const windows=taskWindows(candidate);if(!windowConflicts([...bookings.filter(b=>windows.some(w=>w.r===b.r&&w.start<b.end&&w.end>b.start)),...windows]).length){task=candidate;bookings.push(...windows);break}}if(task)result.push(task);else issues.push(title+' — не помещается в доступное время или техника занята.')}
  return {keep,result,issues:[...new Set([...issues,...conflicts([...keep,...result])])]}
 }
 function kitchenTimeline(){const tasks=s.tasks.filter(t=>t.period>=2&&!t.done&&(!t.dish||find(t.dish)?.enabled)),windows=tasks.flatMap(taskWindows);if(!windows.length)return '';const start=Math.floor(Math.min(...windows.map(w=>w.start))/60)*60,end=Math.ceil(Math.max(...windows.map(w=>w.end))/60)*60,span=Math.max(60,end-start);
@@ -66,7 +66,7 @@ function migrateJulienneForm(){
  const d=find('julienne');if(!d||d.largeFormV1)return;
  const standard=baseDishes.find(x=>x.id==='julienne');
  if(d.desc==='Нежное куриное филе и шампиньоны в сливочном соусе под золотистой сырной корочкой.')d.desc=standard.desc;
- if(d.total===45)d.total=55;
+ if(d.total===45)d.total=70;
  if(d.steps?.[3]?.[0]?.includes('Распределите по кокотницам')){d.steps=d.steps.map(st=>[...st]);d.steps[3]=[...standard.steps[3]];}
  if(d.equipment?.includes('кокотниц'))d.equipment=standard.equipment;
  if(d.serve?.includes('порционных жаропрочных формочках'))d.serve=standard.serve;
@@ -75,7 +75,27 @@ function migrateJulienneForm(){
  if(task&&!task.done&&!task.manual&&task.title==='Запечь жульен'){
    const proposal=smartSchedule();
    if(!proposal.issues.length)s.tasks=[...proposal.keep,...proposal.result];
-   else {task.title='Запечь жульен в большой форме';task.duration=Math.max(25,Number(task.duration)||0);task.note=baseTasks.find(t=>t.id==='t9').note;}
+   else {task.title='Запечь жульен в большой форме';task.duration=Math.max(30,Number(task.duration)||0);task.note=baseTasks.find(t=>t.id==='t9').note;}
  }
+ persist();
+}
+
+// Двойная партия жульена, без повторного удвоения пользовательских данных.
+function migrateJulienneBatch(){
+ const d=find('julienne');if(!d||d.julienneBatchV2)return;
+ const standard=baseDishes.find(x=>x.id==='julienne');
+ if(d.base===4){d.ingredients=d.ingredients.map(i=>({...i,q:i.q*2}));d.base=8;}
+ d.servings=8;
+ if(d.active===25)d.active=40;
+ if(d.total===45||d.total===55)d.total=70;
+ if(d.equipment?.includes('кокотниц')||d.equipment?.includes('20 × 25 см на 4 порции'))d.equipment=standard.equipment;
+ if(d.steps?.length===4){
+  const legacy=['Нарежьте курицу, грибы и лук небольшими кусочками. Разогрейте духовку до 190 °C.','На половине масла обжарьте лук и шампиньоны до испарения жидкости, переложите в миску.','На оставшемся масле обжарьте курицу до готовности (74 °C внутри). Верните грибы, вмешайте муку, влейте сливки и варите до загустения. Посолите и поперчите.'];
+  d.steps=d.steps.map((st,j)=>j<3&&st[0]===legacy[j]?[...standard.steps[j]]:j===3&&(st[0].includes('Распределите по кокотницам')||st[0].includes('20–25 минут'))?[...standard.steps[j]]:st);
+ }
+ d.julienneBatchV2=true;
+ const plan=smartSchedule();
+ if(!plan.issues.length)s.tasks=[...plan.keep,...plan.result];
+ else for(const task of s.tasks)if(task.dish==='julienne'&&!task.done&&!task.manual){if(task.id==='t5')task.duration=Math.max(45,Number(task.duration)||0);if(task.id==='t9'){task.duration=Math.max(30,Number(task.duration)||0);task.note=baseTasks.find(t=>t.id==='t9').note;}}
  persist();
 }
