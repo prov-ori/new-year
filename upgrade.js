@@ -1,7 +1,7 @@
 /* Planner 2.0: local, reversible adjustments; no remote account or tracking. */
 const SUBS={
 'Багет':[['Чиабатта',1,'г',5,.009,'Нарежьте и подрумяньте, как багет.'],['Хлеб на закваске',1,'г',5,.009,'Подойдут небольшие ломтики с плотным мякишем.']],
-'Говядина (цельный кусок)':[['Говяжья вырезка',1,'г',2,.029,'Цельный кусок; проверяйте готовность термометром, а не только по времени.']],
+'Говядина (2 куска)':[['Говяжья вырезка',1,'г',2,.029,'Два куска; проверяйте температуру в центре каждого отдельно.']],
 'Репчатый лук':[['Красный лук',1,'г',0,.003,'Карамелизуйте или обжаривайте аналогично.'],['Лук-шалот',1,'г',0,.007,'Более мягкий вкус; используйте тот же вес.']],
 'Руккола':[['Беби-шпинат',1,'г',0,.025,'Замените зелень в сборке; вкус будет мягче.'],['Салатный микс',1,'г',0,.022,'Добавляйте свежим.']],
 'Дижонская горчица':[['Мягкая зернистая горчица',1,'г',7,.014,'Нанесите тонким слоем; вкус отличается.']],
@@ -54,4 +54,5 @@ function upgradedShopping(){let all=shopItems(),remaining=all.filter(i=>!i.done)
 function migrateLegacyStock(){for(const i of demandItems()){let v=s.shopping[i.key];if(!v)continue;let req=Number(v.override??i.q);if(v.home&&!Object.hasOwn(s.pantry,i.key)){s.pantry[i.key]={name:i.name,q:req,u:i.u,cat:i.cat,expiry:'',note:'Перенесено из отметки «Есть дома»'};v.home=false}if(v.done&&v.boughtQty===undefined)v.boughtQty=Math.max(0,req-stockFor(i.key));}}
 function shopSubOptions(key){let out=[];for(const d of planned())d.ingredients.forEach((orig,j)=>{let i=canon(currentIngredient(d,orig,j));if(keyFor(i.name,i.u)===key&&optionsFor(d,orig).length)out.push({d,j})});return out}
 function subForShop(key){let opts=shopSubOptions(key);if(opts.length===1){openSub(opts[0].d,opts[0].j);return}show('Подобрать замену','<p class="muted" style="margin-bottom:15px">Выберите блюдо, для которого нужен альтернативный продукт.</p><div class="navlist">'+opts.map(x=>btn(x.d.name,'sub:'+x.d.id+':'+x.j,'ghost','menu')).join('')+'</div>',null)}
+
 

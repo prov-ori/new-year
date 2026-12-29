@@ -99,3 +99,22 @@ function migrateJulienneBatch(){
  else for(const task of s.tasks)if(task.dish==='julienne'&&!task.done&&!task.manual){if(task.id==='t5')task.duration=Math.max(45,Number(task.duration)||0);if(task.id==='t9'){task.duration=Math.max(30,Number(task.duration)||0);task.note=baseTasks.find(t=>t.id==='t9').note;}}
  persist();
 }
+
+
+// Обновление стандартного ростбифа: 500 г мяса, остальные продукты прежние.
+function migrateRoastMeat(){
+ const d=find('roast');if(!d||d.roastMeatV2)return;
+ const standard=baseDishes.find(x=>x.id==='roast'),oldName='Говядина (цельный кусок)',newName='Говядина (2 куска)',oldKey=keyFor(oldName,'г'),newKey=keyFor(newName,'г');
+ const idx=d.ingredients.findIndex(i=>i.name===oldName);
+ if(idx>=0){
+  const old=d.ingredients[idx];d.ingredients=d.ingredients.map((i,j)=>j===idx?{...i,name:newName,q:500*d.base/4}:i);
+  if(d.replacements?.[idx]?.original===oldName)d.replacements[idx].original=newName;
+  if(s.shopping[oldKey]&&!s.shopping[newKey]){const v={...s.shopping[oldKey]};if(v.override===old.q*portions(d)/d.base)delete v.override;s.shopping[newKey]=v;delete s.shopping[oldKey];}
+  if(s.pantry[oldKey]&&!s.pantry[newKey]){s.pantry[newKey]={...s.pantry[oldKey],name:newName};delete s.pantry[oldKey];}
+ }
+ if(d.steps?.[0]?.[0]?.includes('Промокните мясо, посолите'))d.steps=d.steps.map((st,j)=>j===0?[...standard.steps[0]]:st);
+ if(d.steps?.[1]?.[0]?.includes('Переложите мясо в духовку и доведите до 63 °C'))d.steps=d.steps.map((st,j)=>j===1?[...standard.steps[1]]:st);
+ if(d.serve==='Разложите по два ломтика на человека. Добавьте свежемолотый перец.')d.serve=standard.serve;
+ const t=s.tasks.find(t=>t.id==='t3'&&t.dish==='roast');if(t&&t.note==='Охладить мясо и хранить в холодильнике.')t.note=baseTasks.find(x=>x.id==='t3').note;
+ d.roastMeatV2=true;persist();
+}
