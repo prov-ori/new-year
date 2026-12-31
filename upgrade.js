@@ -27,7 +27,7 @@ const SUBS={
 };
 function optionsFor(d,i){if(i.name==='Сливки 30–35%')return d.id==='julienne'?[['Сливки 20%',1,'мл',4,.006,'Для соуса подойдут; немного дольше прогрейте до нужной густоты.']]:[['Сливки для взбивания 35%',1,'мл',4,.009,'Используйте холодные сливки, предназначенные для взбивания; жидкие сливки не заменят взбитые.']];return SUBS[i.name]||[]}
 function upgradeState(){s.pantry=s.pantry&&typeof s.pantry==='object'&&!Array.isArray(s.pantry)?s.pantry:{};s.tech={oven:1,hob:2,cook:1,mixer:1,...s.tech};s.dishes.forEach(d=>{d.replacements=d.replacements||{};d.checks=d.checks||{};d.stepChecks=d.stepChecks||{}});s.tasks.forEach(t=>{if(!Array.isArray(t.resources))t.resources=resourceDefaults(t.id);if(t.manual===undefined&&!t.generated){let b=baseTasks.find(x=>x.id===t.id);if(b){let delta=s.serving?minute(s.serving)-minute('19:30'):0,expected=b.period>=4?clock(Math.max(0,Math.min(1439,minute(b.time)+delta))):b.time;t.manual=t.title!==b.title||t.duration!==b.duration||t.note!==b.note||t.period!==b.period||t.time!==expected;}}});}
-function resourceDefaults(id){return ({t2:['cook'],t3:['cook','oven','hob'],t4:['cook','mixer'],t5:['cook','hob'],t6:['cook'],t7:['cook'],t8:['cook','oven'],t9:['cook','oven'],t10:['cook','hob']})[id]||['cook']}
+function resourceDefaults(id){return ({t2:['cook'],t3:['cook','hob'],t4:['cook','mixer'],t5:['cook','hob'],t6:['cook'],t7:['cook'],t8:['cook','oven'],t9:['cook','oven'],t10:['cook','hob']})[id]||['cook']}
 function currentIngredient(d,i,j){const rep=d.replacements?.[j];if(!rep||rep.original!==i.name)return i;const opts=optionsFor(d,i),o=opts[rep.option];if(!o)return i;return {...i,name:o[0],q:i.q*o[1],u:o[2],cat:CATS[o[3]],price:o[4],original:i.name,subNote:o[5]}}
 function ingredientsOf(d){return d.ingredients.map((i,j)=>currentIngredient(d,i,j))}
 function stockFor(key){let p=s.pantry?.[key];if(!p)return 0;let today=new Date(),date=today.toLocaleDateString('sv-SE');return p.expiry&&p.expiry<date?0:Math.max(0,Number(p.q)||0)}
@@ -54,5 +54,6 @@ function upgradedShopping(){let all=shopItems(),remaining=all.filter(i=>!i.done)
 function migrateLegacyStock(){for(const i of demandItems()){let v=s.shopping[i.key];if(!v)continue;let req=Number(v.override??i.q);if(v.home&&!Object.hasOwn(s.pantry,i.key)){s.pantry[i.key]={name:i.name,q:req,u:i.u,cat:i.cat,expiry:'',note:'Перенесено из отметки «Есть дома»'};v.home=false}if(v.done&&v.boughtQty===undefined)v.boughtQty=Math.max(0,req-stockFor(i.key));}}
 function shopSubOptions(key){let out=[];for(const d of planned())d.ingredients.forEach((orig,j)=>{let i=canon(currentIngredient(d,orig,j));if(keyFor(i.name,i.u)===key&&optionsFor(d,orig).length)out.push({d,j})});return out}
 function subForShop(key){let opts=shopSubOptions(key);if(opts.length===1){openSub(opts[0].d,opts[0].j);return}show('Подобрать замену','<p class="muted" style="margin-bottom:15px">Выберите блюдо, для которого нужен альтернативный продукт.</p><div class="navlist">'+opts.map(x=>btn(x.d.name,'sub:'+x.d.id+':'+x.j,'ghost','menu')).join('')+'</div>',null)}
+
 
 
